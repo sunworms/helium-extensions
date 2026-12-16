@@ -1,41 +1,64 @@
-const root = document.documentElement;
+const SAVED_HREF = 'data-no-preview-href';
 
-function strip(a) {
-  if (!a.hasAttribute('href')) return;
-  a.dataset.href = a.getAttribute('href');
-  a.removeAttribute('href');
+function getAnchor(target) {
+  return target instanceof Element ? target.closest('a') : null;
 }
 
-function scan(node) {
-  if (!(node instanceof Element)) return;
-  if (node.matches('a')) strip(node);
-  node.querySelectorAll('a[href]').forEach(strip);
+function suppress(anchor) {
+  if (!anchor || !anchor.hasAttribute('href') ||
+      anchor.hasAttribute(SAVED_HREF)) return;
+
+  anchor.setAttribute(SAVED_HREF, anchor.getAttribute('href'));
+  anchor.removeAttribute('href');
 }
 
-new MutationObserver(mutations => {
-  for (const m of mutations) {
-    if (m.type === 'attributes') scan(m.target);
-    else m.addedNodes.forEach(scan);
-  }
-}).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['href'] });
+function restore(anchor) {
+  if (!anchor || !anchor.hasAttribute(SAVED_HREF)) return;
 
-scan(root);
-
-const style = document.createElement('style');
-style.textContent = 'a[data-href] { cursor: pointer; }';
-root.append(style);
-
-function open(e) {
-  const a = e.target.closest('a[data-href]');
-  if (!a || e.defaultPrevented || e.button > 1) return;
-  const url = new URL(a.dataset.href, location.href);
-  if (!['http:', 'https:', 'mailto:'].includes(url.protocol)) return;
-  if (a.target === '_blank' || e.button === 1 || e.ctrlKey || e.metaKey) {
-    window.open(url.href, '_blank', 'noopener');
-  } else {
-    location.assign(url.href);
-  }
+  anchor.setAttribute('href', anchor.getAttribute(SAVED_HREF));
+  anchor.removeAttribute(SAVED_HREF);
 }
 
-window.addEventListener('click', open);
-window.addEventListener('auxclick', open);
+function onLeave(e) {
+  const anchor = getAnchor(e.target);
+  if (!anchor) return;
+
+  // Don't restore when moving between children of the same link.
+  if (e.relatedTarget instanceof Node &&
+      anchor.contains(e.relatedTarget)) return;
+
+  restore(anchor);
+}
+
+function onActivate(e) {
+  const anchor = getAnchor(e.target);
+  if (!anchor || !anchor.hasAttribute(SAVED_HREF)) return;
+
+  // Restore for the site's click handler and native navigation.
+  restore(anchor);
+
+  // Hide the URL again while the pointer remains over the link.
+  queueMicrotask(() => {
+    if (anchor.isConnected && anchor.matches(':hover')) {
+      suppress(anchor);
+    }
+  });
+}
+
+document.addEventListener('pointerover', e =>
+  suppress(getAnchor(e.target)), true);
+
+document.addEventListener('mouseover', e =>
+  suppress(getAnchor(e.target)), true);
+
+document.addEventListener('pointerout', onLeave, true);
+document.addEventListener('mouseout', onLeave, true);
+
+document.addEventListener('click', onActivate, true);
+
+document.addEventListener('auxclick', e => {
+  if (e.button === 1) onActivate(e);
+}, true);
+
+document.addEventListener('contextmenu', e =>
+  restore(getAnchor(e.target)), true);
