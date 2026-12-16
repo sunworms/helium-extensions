@@ -8,7 +8,8 @@
         "https://discord.com/*",
         "https://open.spotify.com/*",
         "https://web.whatsapp.com/*",
-        "https://dev.sable.moe/*"
+        "https://dev.sable.moe/*",
+        "https://music.youtube.com/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle",
