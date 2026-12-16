@@ -1,0 +1,50 @@
+name: update
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: update
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download devbuild
+        run: curl -fsSL --retry 3 -o upstream.zip https://github.com/Vendicated/Vencord/releases/download/devbuild/extension-chrome.zip
+
+      - name: Check for changes
+        id: check
+        run: |
+          # hash file contents, not the zip, so timestamps don't count as changes
+          mkdir x && unzip -q upstream.zip -d x
+          { (cd x && find . -type f -print0 | sort -z | xargs -0 sha256sum); cat build.py; } | sha256sum | cut -d' ' -f1 > source.sha256
+          gh release download crx -p source.sha256 -O old.sha256 || true
+          if cmp -s source.sha256 old.sha256; then echo "changed=false"; else echo "changed=true"; fi >> "$GITHUB_OUTPUT"
+
+      - name: Pack and publish
+        if: steps.check.outputs.changed == 'true'
+        env:
+          CRX_KEY: ${{ secrets.CRX_KEY }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          test -n "$CRX_KEY" || { echo "Add the CRX_KEY secret first"; exit 1; }
+          printf '%s\n' "$CRX_KEY" > "$RUNNER_TEMP/key.pem"
+          python3 build.py upstream.zip "$RUNNER_TEMP/key.pem" dist
+          gh release view crx >/dev/null 2>&1 || gh release create crx --title "Vencord git CRX" --notes "Auto-built from Vencord's devbuild."
+          gh release upload crx dist/vencord.crx dist/updates.xml dist/vencord-policy.json --clobber
+          gh release upload crx source.sha256 --clobber
+
+      - name: Keep the schedule enabled
+        run: gh workflow enable update.yml || true
