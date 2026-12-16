@@ -1,45 +1,41 @@
-const style = document.createElement('style');
-style.textContent = 'a[data-href] { cursor: pointer; }';
-document.head.append(style);
+const root = document.documentElement;
 
-function getLink(e, selector) {
-  return e.target instanceof Element
-    ? e.target.closest(selector)
-    : null;
-}
-
-function restore(a) {
-  a.setAttribute('href', a.dataset.href);
-  delete a.dataset.href;
-}
-
-document.addEventListener('mouseover', e => {
-  const a = getLink(e, 'a[href]');
-  if (!a || a.dataset.href !== undefined) return;
-
+function strip(a) {
+  if (!a.hasAttribute('href')) return;
   a.dataset.href = a.getAttribute('href');
   a.removeAttribute('href');
-}, true);
+}
 
-document.addEventListener('mouseout', e => {
-  const a = getLink(e, 'a[data-href]');
-  if (!a || a.contains(e.relatedTarget)) return;
+function scan(node) {
+  if (!(node instanceof Element)) return;
+  if (node.matches('a')) strip(node);
+  node.querySelectorAll('a[href]').forEach(strip);
+}
 
-  restore(a);
-}, true);
+new MutationObserver(mutations => {
+  for (const m of mutations) {
+    if (m.type === 'attributes') scan(m.target);
+    else m.addedNodes.forEach(scan);
+  }
+}).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['href'] });
 
-// Restore only when a normal click is being activated.
-document.addEventListener('click', e => {
-  const a = getLink(e, 'a[data-href]');
-  if (!a || e.altKey) return;
+scan(root);
 
-  restore(a);
-}, true);
+const style = document.createElement('style');
+style.textContent = 'a[data-href] { cursor: pointer; }';
+root.append(style);
 
-// Preserve middle-click navigation.
-document.addEventListener('auxclick', e => {
-  if (e.button !== 1) return;
+function open(e) {
+  const a = e.target.closest('a[data-href]');
+  if (!a || e.defaultPrevented || e.button > 1) return;
+  const url = new URL(a.dataset.href, location.href);
+  if (!['http:', 'https:', 'mailto:'].includes(url.protocol)) return;
+  if (a.target === '_blank' || e.button === 1 || e.ctrlKey || e.metaKey) {
+    window.open(url.href, '_blank', 'noopener');
+  } else {
+    location.assign(url.href);
+  }
+}
 
-  const a = getLink(e, 'a[data-href]');
-  if (a) restore(a);
-}, true);
+window.addEventListener('click', open);
+window.addEventListener('auxclick', open);
