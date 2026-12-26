@@ -4,9 +4,14 @@ function getAnchor(target) {
   return target instanceof Element ? target.closest('a') : null;
 }
 
+function isInternal(anchor) {
+  const url = new URL(anchor.getAttribute('href'), document.baseURI);
+  return url.origin === location.origin || url.protocol === 'javascript:';
+}
+
 function suppress(anchor) {
   if (!anchor || !anchor.hasAttribute('href') ||
-      anchor.hasAttribute(SAVED_HREF)) return;
+      anchor.hasAttribute(SAVED_HREF) || !isInternal(anchor)) return;
 
   anchor.setAttribute(SAVED_HREF, anchor.getAttribute('href'));
   anchor.removeAttribute('href');
