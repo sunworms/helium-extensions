@@ -55,8 +55,8 @@ with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
             # source versions rarely change, so add our own counter
             version = ".".join(m["version"].split(".")[:3] + [build])
             m.update(version=version, update_url=f"{base}/{feed}")
-            if ext == "vencord":
-                m["name"] = "Vencord Web (git)"
+            if ext in ("vencord", "equicord"):
+                m["name"] = f"{ext.capitalize()} Web (git)"
             data = json.dumps(m, indent=2).encode()
         zout.writestr(name, data)
 archive = buf.getvalue()

@@ -21,15 +21,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download devbuild
-        run: curl -fsSL --retry 3 -o upstream.zip https://github.com/Vendicated/Vencord/releases/download/devbuild/extension-chrome.zip
+      - name: Download upstream builds
+        run: |
+          curl -fsSL --retry 3 -o upstream.zip https://github.com/Vendicated/Vencord/releases/download/devbuild/extension-chrome.zip
+          curl -fsSL --retry 3 -o equicord.zip https://github.com/Equicord/Equicord/releases/download/latest/extension-chrome.zip
 
       - name: Check for changes
         id: check
         run: |
           # hash file contents, not the zip, so timestamps don't count as changes
-          mkdir x && unzip -q upstream.zip -d x
-          { (cd x && find . -type f -print0 | sort -z | xargs -0 sha256sum); cat build.py; find extensions -type f -print0 | sort -z | xargs -0 sha256sum; } | sha256sum | cut -d' ' -f1 > source.sha256
+          mkdir x y && unzip -q upstream.zip -d x && unzip -q equicord.zip -d y
+          { (cd x && find . -type f -print0 | sort -z | xargs -0 sha256sum); (cd y && find . -type f -print0 | sort -z | xargs -0 sha256sum); cat build.py; find extensions -type f -print0 | sort -z | xargs -0 sha256sum; } | sha256sum | cut -d' ' -f1 > source.sha256
           gh release download crx -p source.sha256 -O old.sha256 || true
           if cmp -s source.sha256 old.sha256; then echo "changed=false"; else echo "changed=true"; fi >> "$GITHUB_OUTPUT"
 
@@ -38,13 +40,17 @@ jobs:
         env:
           CRX_KEY: ${{ secrets.CRX_KEY }}
           REMOVE_PREVIEW_KEY: ${{ secrets.REMOVE_PREVIEW_KEY }}
+          EQUICORD_KEY: ${{ secrets.EQUICORD_KEY }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           test -n "$CRX_KEY" || { echo "Add the CRX_KEY secret first"; exit 1; }
           test -n "$REMOVE_PREVIEW_KEY" || { echo "Add the REMOVE_PREVIEW_KEY secret first"; exit 1; }
+          test -n "$EQUICORD_KEY" || { echo "Add the EQUICORD_KEY secret first"; exit 1; }
           printf '%s\n' "$CRX_KEY" > "$RUNNER_TEMP/vencord.pem"
+          printf '%s\n' "$EQUICORD_KEY" > "$RUNNER_TEMP/equicord.pem"
           printf '%s\n' "$REMOVE_PREVIEW_KEY" > "$RUNNER_TEMP/remove-preview.pem"
           python3 build.py upstream.zip "$RUNNER_TEMP/vencord.pem" dist vencord
+          python3 build.py equicord.zip "$RUNNER_TEMP/equicord.pem" dist equicord
           python3 build.py extensions/remove-preview "$RUNNER_TEMP/remove-preview.pem" dist remove-preview
           gh release view crx >/dev/null 2>&1 || gh release create crx --title "Extensions" --notes "Auto-built signed extensions."
           gh release upload crx dist/* --clobber
