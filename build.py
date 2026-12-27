@@ -47,9 +47,19 @@ def files():
                     yield name, z.read(name)
 
 
+entries = list(files())
+# branch archives (e.g. bpc) wrap everything in a folder; manifest.json must be at the CRX root
+manifests = [n for n, _ in entries if n.rsplit("/", 1)[-1] == "manifest.json"]
+if not manifests:
+    sys.exit(f"{ext}: no manifest.json in {src}")
+root = min(manifests, key=lambda n: n.count("/")).removesuffix("manifest.json")
+
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
-    for name, data in files():
+    for name, data in entries:
+        if not name.startswith(root):
+            continue
+        name = name.removeprefix(root)
         if name == "manifest.json":
             m = json.loads(data)
             # source versions rarely change, so add our own counter
