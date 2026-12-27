@@ -57,6 +57,8 @@ with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zout:
             m.update(version=version, update_url=f"{base}/{feed}")
             if ext in ("vencord", "equicord"):
                 m["name"] = f"{ext.capitalize()} Web (git)"
+            elif ext == "bpc":
+                m["name"] = "Bypass Paywalls Clean (git)"
             data = json.dumps(m, indent=2).encode()
         zout.writestr(name, data)
 archive = buf.getvalue()
